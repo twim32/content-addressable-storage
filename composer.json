@@ -1,0 +1,15 @@
+{
+    "name": "eartal/content-addressable-storage",
+    "autoload": {
+        "psr-4": {
+            "Eartal\\ContentAddressableStorage\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "twim32",
+            "email": "twim32@mail.ru"
+        }
+    ],
+    "require": {}
+}
