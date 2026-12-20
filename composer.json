@@ -5,11 +5,22 @@
             "Eartal\\ContentAddressableStorage\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Eartal\\ContentAddressableStorage\\Tests\\": "tests/"
+        }
+    },
     "authors": [
         {
             "name": "twim32",
             "email": "twim32@mail.ru"
         }
     ],
-    "require": {}
+    "require-dev": {
+        "phpunit/phpunit": "^13.4"
+    },
+    "require": {
+        "google/apiclient": "^2.20",
+        "ext-fileinfo": "*"
+    }
 }

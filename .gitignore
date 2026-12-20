@@ -1,2 +1,5 @@
 /vendor
 /.idea
+/tmp
+/gd-service-account.json
+/google-drive-credentials.json
