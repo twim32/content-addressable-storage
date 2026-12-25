@@ -4,8 +4,14 @@ namespace Eartal\ContentAddressableStorage\Tests\Unit;
 
 use Eartal\ContentAddressableStorage\Source\LocalSource;
 
+/**
+ * Exercises local metadata discovery and streaming with real files.
+ */
 final class LocalSourceTest extends FilesystemTestCase
 {
+    /**
+     * Verify nested file metadata and read the original bytes through the source.
+     */
     public function testListsAndOpensNestedFiles(): void
     {
         mkdir($this->directory . '/nested');

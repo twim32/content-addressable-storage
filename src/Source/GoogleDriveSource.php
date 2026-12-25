@@ -8,15 +8,24 @@ use Google\Exception;
 use Google\Service\Drive;
 use Psr\Http\Message\StreamInterface;
 
+/**
+ * Reads Drive metadata and downloads file contents through the Google API client.
+ */
 class GoogleDriveSource implements SourceInterface
 {
+    /**
+     * Use an existing Drive service for listing and media requests.
+     */
     public function __construct(private Drive $drive)
     {
 
     }
 
     /**
-     * @throws Exception
+     * Build a read-only Drive client from a credentials file.
+     *
+     * @param string $credentials Path to the Google credentials JSON file.
+     * @throws Exception If the client rejects the authentication configuration.
      */
     public static function fromCredentials(string $credentials): self
     {
@@ -27,6 +36,12 @@ class GoogleDriveSource implements SourceInterface
         return new self($drive);
     }
 
+    /**
+     * Collect all pages of accessible, non-trashed files, excluding folders. Some entries lack MD5 checksums.
+     *
+     * @return list<SourceFile>
+     * @throws \Google\Service\Exception If a listing request fails.
+     */
     public function list(): array
     {
         $files = [];
@@ -61,6 +76,11 @@ class GoogleDriveSource implements SourceInterface
         return $files;
     }
 
+    /**
+     * Request the original media by Drive ID. The caller must close the response stream.
+     *
+     * @throws \Google\Service\Exception If Drive rejects the download.
+     */
     public function open(SourceFile $file): StreamInterface
     {
         $response = $this->drive->files->get($file->sourceId, [

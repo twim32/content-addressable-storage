@@ -7,8 +7,14 @@ use Eartal\ContentAddressableStorage\Storage\Storage;
 use Eartal\ContentAddressableStorage\Sync\Executor;
 use Eartal\ContentAddressableStorage\Sync\Planner;
 
+/**
+ * Exercises planning and execution together against local directories.
+ */
 final class SynchronizationTest extends FilesystemTestCase
 {
+    /**
+     * Verify that identical files share one stored copy and a repeat sync has no work.
+     */
     public function testDuplicateContentIsStoredOnceAndSecondSyncIsEmpty(): void
     {
         mkdir($this->directory . '/source');

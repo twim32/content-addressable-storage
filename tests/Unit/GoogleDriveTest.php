@@ -9,8 +9,14 @@ use Google\Service\Drive\Resource\Files;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Checks Drive downloads without credentials or network access.
+ */
 final class GoogleDriveTest extends TestCase
 {
+    /**
+     * Verify that the adapter requests media by ID and exposes the response body.
+     */
     public function testOpensMediaBySourceId(): void
     {
         $drive = $this->createStub(Drive::class);

@@ -4,8 +4,14 @@ namespace Eartal\ContentAddressableStorage\Tests\Unit;
 
 use Eartal\ContentAddressableStorage\Storage\StorageFile;
 
+/**
+ * Checks local storage traversal and file metadata.
+ */
 final class StorageTest extends FilesystemTestCase
 {
+    /**
+     * Verify that directories are excluded from listings and nested files are purged.
+     */
     public function testListsOnlyFilesAndPurgesNestedContent(): void
     {
         mkdir($this->directory . '/nested');
@@ -19,6 +25,9 @@ final class StorageTest extends FilesystemTestCase
         self::assertFileDoesNotExist($path);
     }
 
+    /**
+     * Check the basename, path extension and stored checksum of a file record.
+     */
     public function testStorageFileMetadata(): void
     {
         $file = new StorageFile('/nested/a.txt', 'a.txt', md5('a'), 'text/plain', 1, null, 'txt');

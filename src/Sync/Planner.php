@@ -4,58 +4,41 @@ namespace Eartal\ContentAddressableStorage\Sync;
 
 use Eartal\ContentAddressableStorage\Interfaces\SourceInterface;
 use Eartal\ContentAddressableStorage\Interfaces\StorageInterface;
-use Eartal\ContentAddressableStorage\Source\SourceFile;
-use SplFileInfo;
 
+/**
+ * Compares source checksums with stored filenames without modifying the destination.
+ */
 class Planner
 {
-    public function create(
-        SourceInterface $source,
-        StorageInterface $storage,
-    ): Plan
-    {
-        $srcFiles = $source->list();
-        $dstFiles = $storage->listFiles();
-
-        return new Plan(
-            $this->getAdded($srcFiles, $dstFiles),
-            $this->getDeleted($srcFiles, $dstFiles)
-        );
-    }
-
     /**
-     * @param SourceFile[] $src
-     * @param SplFileInfo[] $dst
-     * @return OperationDownload[]
+     * Plan one download per missing hash using its first source file. Schedule deletion of every unreferenced filename.
+     *
+     * @throws \UnexpectedValueException If any source file lacks a non-empty checksum.
      */
-    private function getAdded(array $src, array $dst): array
+    public function create(SourceInterface $source, StorageInterface $storage): Plan
     {
-        $existing = array_map(fn(SplFileInfo $file) => $file->getFilename(), $dst);
+        $wanted = [];
+        foreach ($source->list() as $file) {
+            $wanted[$file->requireHash()] ??= $file;
+        }
 
-        $operations = [];
-        foreach($src as $file) {
-            if (!in_array($file->hash, $existing)) {
-                $operations[] = new OperationDownload($file);
+        $stored = [];
+        $deletes = [];
+        foreach ($storage->listFiles() as $file) {
+            $hash = $file->getFilename();
+            $stored[$hash] = true;
+            if (!isset($wanted[$hash])) {
+                $deletes[] = new OperationDelete($hash);
             }
         }
-        return $operations;
-    }
 
-    /**
-     * @param SourceFile[] $src
-     * @param SplFileInfo[] $dst
-     * @return OperationDelete[]
-     */
-    private function getDeleted(array $src, array $dst): array
-    {
-        $existing = array_map(fn(SourceFile $file) => $file->hash, $src);
-
-        $deleted = [];
-        foreach($dst as $file) {
-            if (!in_array($file->getFilename(), $existing)) {
-                $deleted[] = new OperationDelete($file->getFilename());
+        $downloads = [];
+        foreach ($wanted as $hash => $file) {
+            if (!isset($stored[$hash])) {
+                $downloads[] = new OperationDownload($file);
             }
         }
-        return $deleted;
+
+        return new Plan($downloads, $deletes);
     }
 }

@@ -5,11 +5,17 @@ namespace Eartal\ContentAddressableStorage\Tests\Unit;
 use Eartal\ContentAddressableStorage\Storage\Storage;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Isolates filesystem tests in a private directory per test.
+ */
 abstract class FilesystemTestCase extends TestCase
 {
     protected string $directory;
     protected Storage $storage;
 
+    /**
+     * Create a fresh storage root and bind the test storage instance to it.
+     */
     protected function setUp(): void
     {
         $this->directory = sys_get_temp_dir() . '/cas-' . bin2hex(random_bytes(12));
@@ -17,6 +23,9 @@ abstract class FilesystemTestCase extends TestCase
         $this->storage = new Storage($this->directory);
     }
 
+    /**
+     * Remove fixture files before their parent directories, then remove the test root.
+     */
     protected function tearDown(): void
     {
         foreach (new \RecursiveIteratorIterator(

@@ -11,8 +11,14 @@ use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
+/**
+ * Covers storage integrity, resource cleanup and deletion behavior.
+ */
 final class StorageRegressionTest extends FilesystemTestCase
 {
+    /**
+     * Verify that binary data survives writes spanning multiple chunks.
+     */
     public function testWritePreservesBinaryContentAcrossChunks(): void
     {
         $content = str_repeat("a\0b", 4000);
@@ -22,6 +28,9 @@ final class StorageRegressionTest extends FilesystemTestCase
         self::assertSame($content, file_get_contents($this->directory . '/' . $hash));
     }
 
+    /**
+     * Simulate a read failure after a partial write and check for leftover files.
+     */
     public function testInterruptedWriteLeavesNoPartialFile(): void
     {
         $hash = md5('complete');
@@ -42,6 +51,9 @@ final class StorageRegressionTest extends FilesystemTestCase
         self::assertSame([], $this->storage->listFiles());
     }
 
+    /**
+     * Check that a failed transfer still closes the source stream exactly once.
+     */
     public function testExecutorClosesStreamWhenWriteFails(): void
     {
         $file = new SourceFile('test', null, null, 'a', md5('a'), null, 1, null, null);
@@ -57,6 +69,9 @@ final class StorageRegressionTest extends FilesystemTestCase
         (new Executor($source, $this->storage))->download(new OperationDownload($file));
     }
 
+    /**
+     * Verify that synchronization deletes only content absent from the source.
+     */
     public function testSyncRemovesOrphanAndKeepsMatchingFile(): void
     {
         foreach (['keep', 'remove'] as $content) {
@@ -74,6 +89,9 @@ final class StorageRegressionTest extends FilesystemTestCase
         self::assertFalse($this->storage->exists(md5('remove')));
     }
 
+    /**
+     * Verify that purging multiple objects leaves the storage listing empty.
+     */
     public function testPurgeRemovesAllStoredFiles(): void
     {
         foreach (['first', 'second'] as $content) {

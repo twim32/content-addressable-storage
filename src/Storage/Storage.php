@@ -2,50 +2,49 @@
 
 namespace Eartal\ContentAddressableStorage\Storage;
 
+use Eartal\ContentAddressableStorage\FileScanner;
 use Eartal\ContentAddressableStorage\Interfaces\StorageInterface;
-use FilesystemIterator;
 use Psr\Http\Message\StreamInterface;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
 use RuntimeException;
 use SplFileInfo;
 
+/**
+ * Stores content in a local directory using hashes as filenames.
+ */
 class Storage implements StorageInterface
 {
-    public function __construct(private string $path)
+    /**
+     * Set the existing storage root. The caller is responsible for creating it.
+     */
+    public function __construct(private readonly string $path)
     {
-
     }
 
     /**
-     * @return SplFileInfo[]
+     * Collect files recursively, including files in nested directories.
+     *
+     * @return list<SplFileInfo>
+     * @throws \UnexpectedValueException If a directory cannot be opened.
      */
     public function listFiles(): array
     {
-        $directory = new RecursiveDirectoryIterator(
-            $this->path,
-            FilesystemIterator::SKIP_DOTS
-        );
-
-        $iterator = new RecursiveIteratorIterator($directory, RecursiveIteratorIterator::LEAVES_ONLY);
-
-        $files = [];
-
-        /** @var SplFileInfo $file */
-        foreach ($iterator as $file) {
-            if (!$file->isFile()) {
-                continue;
-            }
-            $files[] = $file;
-        }
-        return $files;
+        return iterator_to_array(FileScanner::files($this->path), false);
     }
 
+    /**
+     * Check for a path at the storage root without verifying the content checksum.
+     */
     public function exists(string $hash): bool
     {
         return file_exists($this->getAbsolutePath($hash));
     }
 
+    /**
+     * Stream bytes to a temporary file, then rename it over the destination. The input remains open.
+     *
+     * @param string $hash Trusted filename without directory components.
+     * @throws RuntimeException If the temporary file cannot be opened, filled or published.
+     */
     public function write(string $hash, StreamInterface $stream): void
     {
         $path = $this->getAbsolutePath($hash);
@@ -57,32 +56,7 @@ class Storage implements StorageInterface
         }
 
         try {
-            while (!$stream->eof()) {
-                $chunk = $stream->read(8192);
-
-                if ($chunk === '' && $stream->eof()) {
-                    break;
-                }
-                if ($chunk === '') {
-                    throw new RuntimeException('Unable to read stream');
-                }
-
-                $offset = 0;
-                $length = strlen($chunk);
-
-                while ($offset < $length) {
-                    $written = fwrite(
-                        $destination,
-                        substr($chunk, $offset)
-                    );
-
-                    if ($written === false || $written === 0) {
-                        throw new RuntimeException('Cannot write file');
-                    }
-
-                    $offset += $written;
-                }
-            }
+            $this->copyStream($stream, $destination);
             if (!fclose($destination) || !rename($temporary, $path)) {
                 throw new RuntimeException('Cannot finalize file');
             }
@@ -96,17 +70,57 @@ class Storage implements StorageInterface
         }
     }
 
+    /**
+     * Copy from the current stream position, retrying partial writes until each chunk is complete.
+     *
+     * @param resource $destination Writable file handle owned by the caller.
+     * @throws RuntimeException If a read or write makes no progress before end of input.
+     */
+    private function copyStream(StreamInterface $stream, $destination): void
+    {
+        while (!$stream->eof()) {
+            $chunk = $stream->read(8192);
+            if ($chunk === '') {
+                if ($stream->eof()) {
+                    return;
+                }
+                throw new RuntimeException('Unable to read stream');
+            }
+
+            $length = strlen($chunk);
+            $offset = 0;
+            while ($offset < $length) {
+                $written = fwrite($destination, substr($chunk, $offset));
+                if ($written === false || $written === 0) {
+                    throw new RuntimeException('Cannot write file');
+                }
+                $offset += $written;
+            }
+        }
+    }
+
+    /**
+     * Join the configured root and a trusted filename without normalizing either component.
+     */
     public function getAbsolutePath(string $filename): string
     {
         return $this->path . DIRECTORY_SEPARATOR . $filename;
     }
 
+    /**
+     * Remove a file at the storage root if it exists. Missing files are ignored.
+     */
     public function delete(string $filename): void
     {
-        if(!$this->exists($filename)) return;
-        unlink($this->getAbsolutePath($filename));
+        $path = $this->getAbsolutePath($filename);
+        if (is_file($path)) {
+            unlink($path);
+        }
     }
 
+    /**
+     * Delete all listed files recursively, including unrelated files, leaving directories in place.
+     */
     public function purge(): void
     {
         foreach ($this->listFiles() as $file) {

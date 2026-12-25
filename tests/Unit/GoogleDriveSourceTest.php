@@ -9,8 +9,14 @@ use Google\Service\Drive\FileList;
 use Google\Service\Drive\Resource\Files;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Checks Drive listing behavior using simulated API pages.
+ */
 final class GoogleDriveSourceTest extends TestCase
 {
+    /**
+     * Verify that the next page token is forwarded and metadata survives conversion.
+     */
     public function testListsAllPagesAndMapsMetadata(): void
     {
         $drive = $this->createStub(Drive::class);
