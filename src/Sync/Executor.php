@@ -29,8 +29,11 @@ readonly class Executor
         if($this->storage->exists($src->hash))
             return;
         $stream = $this->source->open($src);
-        $this->storage->write($src->hash, $stream);
-        $stream->close();
+        try {
+            $this->storage->write($src->hash, $stream);
+        } finally {
+            $stream->close();
+        }
     }
 
     public function delete(OperationDelete $operation): void

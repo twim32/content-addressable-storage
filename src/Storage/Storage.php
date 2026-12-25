@@ -49,7 +49,8 @@ class Storage implements StorageInterface
     public function write(string $hash, StreamInterface $stream): void
     {
         $path = $this->getAbsolutePath($hash);
-        $destination = fopen($path, 'wb');
+        $temporary = $path . '.' . bin2hex(random_bytes(12)) . '.part';
+        $destination = fopen($temporary, 'xb');
 
         if ($destination === false) {
             throw new RuntimeException('Cannot open destination file');
@@ -59,6 +60,9 @@ class Storage implements StorageInterface
             while (!$stream->eof()) {
                 $chunk = $stream->read(8192);
 
+                if ($chunk === '' && $stream->eof()) {
+                    break;
+                }
                 if ($chunk === '') {
                     throw new RuntimeException('Unable to read stream');
                 }
@@ -79,8 +83,16 @@ class Storage implements StorageInterface
                     $offset += $written;
                 }
             }
+            if (!fclose($destination) || !rename($temporary, $path)) {
+                throw new RuntimeException('Cannot finalize file');
+            }
         } finally {
-            fclose($destination);
+            if (is_resource($destination)) {
+                fclose($destination);
+            }
+            if (file_exists($temporary)) {
+                unlink($temporary);
+            }
         }
     }
 
@@ -97,8 +109,8 @@ class Storage implements StorageInterface
 
     public function purge(): void
     {
-        foreach($this->listFiles() as $filename) {
-            $this->delete($filename);
+        foreach ($this->listFiles() as $file) {
+            unlink($file->getPathname());
         }
     }
 }

@@ -53,7 +53,7 @@ class Planner
         $deleted = [];
         foreach($dst as $file) {
             if (!in_array($file->getFilename(), $existing)) {
-                $deleted[] = new OperationDelete($file);
+                $deleted[] = new OperationDelete($file->getFilename());
             }
         }
         return $deleted;

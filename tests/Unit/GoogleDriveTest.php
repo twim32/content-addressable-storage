@@ -2,70 +2,29 @@
 
 namespace Eartal\ContentAddressableStorage\Tests\Unit;
 
-use Eartal\ContentAddressableStorage\Storage\Storage;
-use Google\Client;
+use Eartal\ContentAddressableStorage\Source\GoogleDriveSource;
+use Eartal\ContentAddressableStorage\Source\SourceFile;
 use Google\Service\Drive;
-use Google\Service\Exception;
+use Google\Service\Drive\Resource\Files;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 
-class GoogleDriveTest extends TestCase
+final class GoogleDriveTest extends TestCase
 {
-    /**
-     * @throws Exception
-     * @throws \Google\Exception
-     */
-    public function testGoogleDriveConnection()
+    public function testOpensMediaBySourceId(): void
     {
-        $client = new Client();
-        $client->setAuthConfig(__DIR__ . '/gd-service-account.json');
-        $client->addScope(Drive::DRIVE_READONLY);
-        $client->setAccessType('offline');
+        $drive = $this->createStub(Drive::class);
+        $drive->files = $this->createMock(Files::class);
+        $drive->files->expects(self::once())->method('get')
+            ->with('id-1', ['alt' => 'media'])
+            ->willReturn(new Response(200, [], 'hello'));
+        $file = new SourceFile('google-drive', 'id-1', null, 'a', md5('hello'), null, 5, null, null);
 
-        $drive = new Drive($client);
-
-        $files = $drive->files->listFiles([
-            'q' => "mimeType != 'application/vnd.google-apps.folder' and trashed = false",
-            'fields' => 'nextPageToken, files(id,name,mimeType,md5Checksum,size)',
-            'pageSize' => 1000,
-        ]);
-
-        $gd = [];
-        foreach ($files->getFiles() as $file) {
-            $gd[] = new SourceFile(
-                $file->getId(),
-                $file->getName(),
-                $file->getMd5Checksum()
-            );
-        }
-
-        // WORKS
-///*        foreach($gd as $file) {
-//            $response = $drive->files->get($file->sourceId, [
-//                'alt' => 'media',
-//            ]);
-//
-//            file_put_contents(
-//                __DIR__ . '/tmp/' . $file->path,
-//                $response->getBody()
-//            );
-//        }*/
-
-
-        foreach ($files as $file) {
-            $start = hrtime(true);
-
-            $response = $drive->files->get($file->getId(), [
-                'alt' => 'media',
-            ]);
-
-            var_dump($response->getBody()); die;
-
-            printf(
-                "%s: %.2f ms (%d bytes)\n",
-                $file->getName(),
-                (hrtime(true) - $start) / 1e6,
-                $file->getSize()
-            );
+        $stream = (new GoogleDriveSource($drive))->open($file);
+        try {
+            self::assertSame('hello', $stream->getContents());
+        } finally {
+            $stream->close();
         }
     }
 }

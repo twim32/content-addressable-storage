@@ -2,30 +2,31 @@
 
 namespace Eartal\ContentAddressableStorage\Tests\Unit;
 
-use Eartal\ContentAddressableStorage\Sync\Plan;
-use PHPUnit\Framework\Attributes\Depends;
-use PHPUnit\Framework\TestCase;
+use Eartal\ContentAddressableStorage\Source\LocalSource;
+use Eartal\ContentAddressableStorage\Storage\Storage;
+use Eartal\ContentAddressableStorage\Sync\Planner;
 
-class PlannerTest extends TestCase
+final class PlannerTest extends FilesystemTestCase
 {
-
-    public function testPlanner(): Plan
+    public function testPlansOnlyMissingAndObsoleteContent(): void
     {
-        $planner = TestFactory::getPlanner();
+        mkdir($this->directory . '/source');
+        mkdir($this->directory . '/destination');
+        foreach (['new', 'shared'] as $name) {
+            file_put_contents($this->directory . '/source/' . $name, $name);
+        }
+        foreach (['old', 'shared'] as $name) {
+            file_put_contents($this->directory . '/destination/' . md5($name), $name);
+        }
 
-        $plan = $planner->create(
-            TestFactory::getLocalSource(),
-            TestFactory::getLocalStorage()
+        $plan = (new Planner())->create(
+            new LocalSource($this->directory . '/source'),
+            new Storage($this->directory . '/destination')
         );
-        echo "Plan created\n";
-        return $plan;
-    }
 
-    #[Depends('testPlanner')]
-    public function testExcecute(Plan $plan): void
-    {
-        $executor = TestFactory::getExecutor(TestFactory::getLocalSource());
-        $executor->execute($plan);
+        self::assertCount(1, $plan->downloads);
+        self::assertSame(md5('new'), $plan->downloads[0]->file->hash);
+        self::assertCount(1, $plan->deletes);
+        self::assertSame(md5('old'), $plan->deletes[0]->filename);
     }
-
 }

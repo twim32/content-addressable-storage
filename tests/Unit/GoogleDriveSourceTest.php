@@ -2,65 +2,41 @@
 
 namespace Eartal\ContentAddressableStorage\Tests\Unit;
 
-use Eartal\ContentAddressableStorage\Storage\Storage;
-use Eartal\ContentAddressableStorage\Tests\Unit\TestFactory;
+use Eartal\ContentAddressableStorage\Source\GoogleDriveSource;
+use Google\Service\Drive;
+use Google\Service\Drive\DriveFile;
+use Google\Service\Drive\FileList;
+use Google\Service\Drive\Resource\Files;
 use PHPUnit\Framework\TestCase;
 
-class GoogleDriveSourceTest extends TestCase
+final class GoogleDriveSourceTest extends TestCase
 {
-    public function setUp(): void
+    public function testListsAllPagesAndMapsMetadata(): void
     {
-        $this->source = TestFactory::getGoogleDriveSource();
-    }
+        $drive = $this->createStub(Drive::class);
+        $drive->files = $this->createMock(Files::class);
+        $drive->files->expects(self::exactly(2))->method('listFiles')
+            ->willReturnCallback(static function (array $options): FileList {
+                $first = $options['pageToken'] === null;
+                if (!$first) {
+                    self::assertSame('next', $options['pageToken']);
+                }
+                $page = new FileList();
+                $page->setNextPageToken($first ? 'next' : null);
+                $page->setFiles([new DriveFile([
+                    'id' => $first ? 'a' : 'b',
+                    'name' => 'example.txt',
+                    'md5Checksum' => md5('hello'),
+                    'size' => '5',
+                ])]);
+                return $page;
+            });
 
-    public function testGetFiles()
-    {
-        $files = $this->source->list();
-        var_dump($files);
-        $this->assertCount(34, $files);
-        $this->assertContainsOnlyInstancesOf(SourceFile::class, $files);
+        $files = (new GoogleDriveSource($drive))->list();
 
-//        $executor = TestFactory::getExecutor(TestFactory::getGoogleDriveSource());
-//        foreach($files as $file) {
-//            $executor->download($file);
-//        }
-    }
-
-    public function testLocalSync()
-    {
-        $src = TestFactory::getLocalSource();
-        $executor = TestFactory::getExecutor($src);
-
-        foreach($src->list() as $file) {
-            $executor->download($file);
-        }
-    }
-
-    public function testSize()
-    {
-        $storage = TestFactory::getLocalStorage();
-        $files = $storage->listFiles();
-    }
-
-    public function testMusic()
-    {
-        $storage = new Storage('/media/eartal/5E432F9475218DF3/memories');
-        $files = $storage->listFiles();
-
-        $result = [];
-        foreach($files as $file) {
-            $hash = md5_file($file->getPathname());
-            if(isset($result[$hash])) {
-                $result[$hash]++;
-            } else {
-                $result[$hash] = 1;
-            }
-        }
-
-        $duplicates = array_filter($result, function($count) {
-            return $count > 1;
-        });
-
-        var_dump($duplicates);
+        self::assertSame(['a', 'b'], array_column($files, 'sourceId'));
+        self::assertSame('example.txt', $files[0]->filename);
+        self::assertSame(md5('hello'), $files[0]->hash);
+        self::assertSame(5, $files[0]->size);
     }
 }
